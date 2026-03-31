@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Dashboard de Operaciones</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- React & ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+    <!-- Babel para compilar JSX en el navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- SheetJS con soporte de Estilos (Colores, Centrado) para exportar a Excel -->
+    <script src="https://cdn.jsdelivr.net/npm/xlsx-js-style@1.2.0/dist/xlsx.bundle.js"></script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useRef } = React;
+
+        // --- Componentes SVG para Iconos ---
+        const PlusIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><line x1="12" y1="5" x2="12" y2="19"></line><line x1="5" y1="12" x2="19" y2="12"></line></svg>;
+        const CopyIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>;
+        const Trash2Icon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><polyline points="3 6 5 6 21 6"></polyline><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path><line x1="10" y1="11" x2="10" y2="17"></line><line x1="14" y1="11" x2="14" y2="17"></line></svg>;
+        const CheckCircleIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 11.08V12a10 10 0 1 1-5.93-9.14"></path><polyline points="22 4 12 14.01 9 11.01"></polyline></svg>;
+        const AlertCircleIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10"></circle><line x1="12" y1="8" x2="12" y2="12"></line><line x1="12" y1="16" x2="12.01" y2="16"></line></svg>;
+        const DownloadIcon = ({ className }) => <svg xmlns="http://www.w3.org/2000/svg" className={className} width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>;
+
+        function App() {
+          const [formData, setFormData] = useState({
+            sec: '',
+            linea: '',
+            proyecto: '0',
+            sot: '-',
+            nro_solicitud: '',
+            fecha_operacion: '',
+            tipo_operacion: 'ALTA NUEVA',
+            tipo_cliente: 'CONSUMER',
+            punto_venta: 'IJK MOBILE NETWORK PISCO',
+            nombre: '',
+            dni: '',
+            tipo_producto: 'MOVIL'
+          });
+
+          // Datos de falla
+          const [fallaData, setFallaData] = useState({
+            aplicacion: '',
+            falla: '',
+            escenario: '',
+            tecnologia: ''
+          });
+
+          const [records, setRecords] = useState([]);
+          const [toastMessage, setToastMessage] = useState({ show: false, message: '', type: 'success' });
+          const tableRef = useRef(null);
+
+          const handleInputChange = (e) => {
+            const { name, value } = e.target;
+            setFormData(prev => {
+              const newData = { ...prev, [name]: value };
+              if (name === 'linea') {
+                newData.nro_solicitud = value;
+              }
+              return newData;
+            });
+          };
+
+          const handleFallaChange = (e) => {
+            const { name, value } = e.target;
+            setFallaData(prev => ({ ...prev, [name]: value }));
+          };
+
+          const showToast = (message, type = 'success') => {
+            setToastMessage({ show: true, message, type });
+            setTimeout(() => {
+              setToastMessage({ show: false, message: '', type: 'success' });
+            }, 3000);
+          };
+
+          const formatDate = (dateString) => {
+            if (!dateString) return '';
+            const [year, month, day] = dateString.split('-');
+            return `${day}/${month}/${year}`;
+          };
+
+          const handleAddRecord = () => {
+            if (!formData.sec || !formData.linea) {
+              showToast('Por favor, ingresa al menos el SEC y la LÍNEA.', 'error');
+              return;
+            }
+            setRecords(prev => [...prev, { ...formData }]);
+            showToast('Registro agregado correctamente.');
+          };
+
+          const handleDeleteRecord = (index) => {
+            setRecords(prev => prev.filter((_, i) => i !== index));
+          };
+
+          const copyTableToExcel = () => {
+            if (records.length === 0) {
+              showToast('No hay registros para copiar.', 'error');
+              return;
+            }
+
+            const headers = ["SEC", "LÍNEA", "PROYECTO", "SOT", "NRO_SOLICITUD", "FECHA DE OPERACIÓN", "TIPO DE OPERACIÓN", "TIPO DE CLIENTE", "PUNTO DE VENTA", "NOMBRE", "DNI", "TIPO DE PRODUCTO"];
+            
+            const rows = records.map(r => [
+              r.sec, r.linea, r.proyecto, r.sot, r.nro_solicitud, 
+              formatDate(r.fecha_operacion), r.tipo_operacion, r.tipo_cliente, 
+              r.punto_venta, r.nombre, r.dni, r.tipo_producto
+            ]);
+
+            const tsvContent = [
+              headers.join('\t'),
+              ...rows.map(row => row.join('\t'))
+            ].join('\n');
+
+            if(navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(tsvContent)
+                .then(() => showToast('Datos copiados. Pega en Excel con Ctrl+V.'))
+                .catch(() => fallbackCopy(tsvContent));
+            } else {
+                fallbackCopy(tsvContent);
+            }
+          };
+
+          const fallbackCopy = (text) => {
+            const textArea = document.createElement("textarea");
+            textArea.value = text;
+            document.body.appendChild(textArea);
+            textArea.select();
+            try {
+              document.execCommand('copy');
+              showToast('Datos copiados. Pega en Excel con Ctrl+V.');
+            } catch (err) {
+              showToast('Error al copiar la tabla.', 'error');
+            }
+            document.body.removeChild(textArea);
+          }
+
+          // Nueva función de exportación a Excel con estilos
+          const exportToExcel = () => {
+            if (records.length === 0) {
+              showToast('No hay registros para exportar.', 'error');
+              return;
+            }
+
+            const dataToExport = records.map(r => ({
+              "SEC": r.sec,
+              "LÍNEA": r.linea,
+              "PROYECTO": r.proyecto,
+              "SOT": r.sot,
+              "NRO_SOLICITUD": r.nro_solicitud,
+              "FECHA DE OPERACIÓN": formatDate(r.fecha_operacion),
+              "TIPO DE OPERACIÓN": r.tipo_operacion,
+              "TIPO DE CLIENTE": r.tipo_cliente,
+              "PUNTO DE VENTA": r.punto_venta,
+              "NOMBRE": r.nombre,
+              "DNI": r.dni,
+              "TIPO DE PRODUCTO": r.tipo_producto
+            }));
+
+            const worksheet = XLSX.utils.json_to_sheet(dataToExport);
+            
+            // Aplicar estilos y centrado
+            const range = XLSX.utils.decode_range(worksheet['!ref']);
+            for (let C = range.s.c; C <= range.e.c; ++C) {
+              for (let R = range.s.r; R <= range.e.r; ++R) {
+                const cell_address = { c: C, r: R };
+                const cell_ref = XLSX.utils.encode_cell(cell_address);
+                if (!worksheet[cell_ref]) continue;
+
+                if (!worksheet[cell_ref].s) worksheet[cell_ref].s = {};
+
+                // Centrado general
+                worksheet[cell_ref].s.alignment = { horizontal: "center", vertical: "center", wrapText: true };
+                
+                // Estilo para la cabecera (Fila 0) - Fondo Amarillo
+                if (R === 0) {
+                  worksheet[cell_ref].s.fill = { fgColor: { rgb: "FFFFFF00" } }; // Color Amarillo
+                  worksheet[cell_ref].s.font = { bold: true, color: { rgb: "000000" } };
+                }
+              }
+            }
+
+            // Auto-ajustar dinámicamente el ancho de las columnas según su contenido
+            const colWidths = Object.keys(dataToExport[0]).map(key => {
+              let maxLength = key.length; // Iniciamos con el largo del título de la columna
+              dataToExport.forEach(row => {
+                const valueLength = row[key] ? String(row[key]).length : 0;
+                if (valueLength > maxLength) {
+                  maxLength = valueLength;
+                }
+              });
+              return { wch: maxLength + 3 }; // Le sumamos 3 espacios de margen para que se vea holgado
+            });
+
+            worksheet['!cols'] = colWidths;
+
+            const workbook = XLSX.utils.book_new();
+            XLSX.utils.book_append_sheet(workbook, worksheet, "Registros");
+            
+            XLSX.writeFile(workbook, "Reporte_Operaciones.xlsx");
+            showToast('Archivo Excel generado y descargado.', 'success');
+          };
+
+          const generateFallaText = () => {
+            if (records.length === 0) return '';
+
+            let falla = fallaData.falla || '[Falla]';
+            let aplicacion = fallaData.aplicacion || '[App]';
+            let escenario = fallaData.escenario || '[Escenario]';
+
+            let verbo = records.length > 1 ? 'presentan' : 'presenta';
+            let cierre = "Favor regularizar.";
+            
+            let suffix = ` ${verbo} falla de ${falla} en ${aplicacion}. Motivo: ${escenario}. ${cierre}`;
+
+            if (200 - suffix.length < 50) {
+                let escenarioRecortado = escenario.substring(0, 50) + "...";
+                suffix = ` ${verbo} falla de ${falla} en ${aplicacion}. Motivo: ${escenarioRecortado}. ${cierre}`;
+            }
+
+            const availableSpace = 200 - suffix.length;
+
+            let prefix = records.length > 1 ? "Las líneas " : "La línea ";
+            let linesAdded = 0;
+            let isTruncated = false;
+
+            for (let i = 0; i < records.length; i++) {
+              const r = records[i];
+              let formatItem = records.length > 1 ? `${r.linea} (SEC ${r.sec})` : `${r.linea} de SEC ${r.sec}`;
+              let addition = (i === 0 ? "" : ", ") + formatItem;
+
+              let futureRemaining = records.length - (linesAdded + 1);
+              let extraCharsNeeded = futureRemaining > 0 ? ` y ${futureRemaining} más`.length : 0;
+
+              if (prefix.length + addition.length + extraCharsNeeded <= availableSpace) {
+                  prefix += addition;
+                  linesAdded++;
+              } else {
+                  isTruncated = true;
+                  break; 
+              }
+            }
+
+            if (isTruncated && linesAdded < records.length) {
+               prefix += ` y ${records.length - linesAdded} más`;
+            }
+
+            return (prefix + suffix).substring(0, 200);
+          };
+
+          const copyFallaText = () => {
+            const text = generateFallaText();
+             if(navigator.clipboard && navigator.clipboard.writeText) {
+                navigator.clipboard.writeText(text)
+                .then(() => showToast('Detalle de falla copiado al portapapeles.'))
+                .catch(() => fallbackCopy(text));
+            } else {
+                fallbackCopy(text);
+            }
+          };
+
+          return (
+            <div className="min-h-screen bg-gray-100 p-4 md:p-8 font-sans text-gray-800">
+              
+              {toastMessage.show && (
+                <div className={`fixed top-5 right-5 z-50 flex items-center p-4 rounded shadow-lg text-white transition-opacity duration-300 ${toastMessage.type === 'error' ? 'bg-red-500' : 'bg-green-600'}`}>
+                  {toastMessage.type === 'error' ? <AlertCircleIcon className="w-5 h-5 mr-2" /> : <CheckCircleIcon className="w-5 h-5 mr-2" />}
+                  <span>{toastMessage.message}</span>
+                </div>
+              )}
+
+              <div className="max-w-7xl mx-auto space-y-6">
+                <div className="bg-white p-6 rounded-lg shadow-md border-t-4 border-blue-600 flex justify-between items-start sm:items-center flex-col sm:flex-row gap-4">
+                  <div>
+                    <h1 className="text-2xl font-bold text-gray-800">Dashboard de Operaciones y Reporte de Fallas</h1>
+                    <p className="text-gray-500 text-sm mt-1">Ingresa los datos, acumula registros y copia los reportes consolidados.</p>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+                  
+                  {/* COLUMNA IZQUIERDA: Formulario Principal */}
+                  <div className="lg:col-span-2 space-y-6">
+                    <div className="bg-white p-6 rounded-lg shadow-md">
+                      <div className="flex justify-between items-center mb-4">
+                        <h2 className="text-lg font-semibold border-b pb-2 w-full">Ingreso de Datos Principales</h2>
+                      </div>
+
+                      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">SEC</label>
+                          <input type="text" name="sec" value={formData.sec} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" placeholder="Ej: 102196378" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">LÍNEA</label>
+                          <input type="text" name="linea" value={formData.linea} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" placeholder="Ej: 920905824" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1 text-gray-400">PROYECTO</label>
+                          <input type="text" value={formData.proyecto} readOnly className="w-full p-2 border border-gray-200 rounded bg-gray-100 text-gray-500 text-sm cursor-not-allowed" />
+                        </div>
+
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">SOT</label>
+                          <input type="text" name="sot" value={formData.sot} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1 text-gray-400">NRO_SOLICITUD (Automático)</label>
+                          <input type="text" value={formData.nro_solicitud} readOnly className="w-full p-2 border border-gray-200 rounded bg-gray-100 text-gray-500 text-sm cursor-not-allowed" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">FECHA DE OPERACIÓN</label>
+                          <input type="date" name="fecha_operacion" value={formData.fecha_operacion} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                        </div>
+
+                        <div className="md:col-span-2 lg:col-span-1">
+                          <label className="block text-xs font-medium text-gray-700 mb-1">TIPO DE OPERACIÓN</label>
+                          <select name="tipo_operacion" value={formData.tipo_operacion} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm">
+                            <option value="ALTA NUEVA">ALTA NUEVA</option>
+                            <option value="ALTA NUEVA HFC">ALTA NUEVA HFC</option>
+                            <option value="PORTABILIDAD POSTPAGO">PORTABILIDAD POSTPAGO</option>
+                            <option value="PORTABILIDAD PREPAGO">PORTABILIDAD PREPAGO</option>
+                            <option value="REPOSICIÓN POSTPAGO">REPOSICIÓN POSTPAGO</option>
+                            <option value="REPOSICIÓN PREPAGO">REPOSICIÓN PREPAGO</option>
+                          </select>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1 text-gray-400">TIPO DE CLIENTE</label>
+                          <input type="text" value={formData.tipo_cliente} readOnly className="w-full p-2 border border-gray-200 rounded bg-gray-100 text-gray-500 text-sm cursor-not-allowed" />
+                        </div>
+                        <div className="md:col-span-2 lg:col-span-1">
+                          <label className="block text-xs font-medium text-gray-700 mb-1 text-gray-400">PUNTO DE VENTA</label>
+                          <input type="text" value={formData.punto_venta} readOnly className="w-full p-2 border border-gray-200 rounded bg-gray-100 text-gray-500 text-sm cursor-not-allowed text-ellipsis overflow-hidden" title={formData.punto_venta} />
+                        </div>
+
+                        <div className="md:col-span-2 lg:col-span-1">
+                          <label className="block text-xs font-medium text-gray-700 mb-1">NOMBRE</label>
+                          <input type="text" name="nombre" value={formData.nombre} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" placeholder="Nombres y Apellidos" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">DNI</label>
+                          <input type="text" name="dni" value={formData.dni} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm" />
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">TIPO DE PRODUCTO</label>
+                          <select name="tipo_producto" value={formData.tipo_producto} onChange={handleInputChange} className="w-full p-2 border border-gray-300 rounded focus:ring-blue-500 focus:border-blue-500 text-sm">
+                            <option value="MOVIL">MOVIL</option>
+                            <option value="FIJA">FIJA</option>
+                          </select>
+                        </div>
+                      </div>
+
+                      <div className="mt-6 flex justify-end">
+                        <button 
+                          onClick={handleAddRecord}
+                          className="flex items-center px-6 py-2 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded shadow transition-colors"
+                        >
+                          <PlusIcon className="w-5 h-5 mr-2" />
+                          Agregar a la Lista
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* COLUMNA DERECHA: Configuración de Falla Manual */}
+                  <div className="space-y-6">
+                    <div className="bg-white p-6 rounded-lg shadow-md border-t-4 border-orange-500">
+                      <h2 className="text-lg font-semibold border-b pb-2 w-full mb-4">Configuración de Falla</h2>
+                      
+                      <div className="space-y-4">
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">APLICACION (obligatorio)</label>
+                          <input type="text" list="aplicaciones" name="aplicacion" value={fallaData.aplicacion} onChange={handleFallaChange} className="w-full p-2 border border-gray-300 rounded focus:ring-orange-500 focus:border-orange-500 bg-gray-50 text-sm" placeholder="Ej: SIGEX..." />
+                          <datalist id="aplicaciones">
+                            <option value="SIGEX" />
+                          </datalist>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">FALLA (obligatorio)</label>
+                          <input type="text" list="fallas" name="falla" value={fallaData.falla} onChange={handleFallaChange} className="w-full p-2 border border-gray-300 rounded focus:ring-orange-500 focus:border-orange-500 bg-gray-50 text-sm" placeholder="Ej: LOTEO..." />
+                          <datalist id="fallas">
+                            <option value="LOTEO" />
+                          </datalist>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">ESCENARIO DE FALLA (obligatorio)</label>
+                          <input type="text" list="escenarios" name="escenario" value={fallaData.escenario} onChange={handleFallaChange} className="w-full p-2 border border-gray-300 rounded focus:ring-orange-500 focus:border-orange-500 bg-gray-50 text-sm" placeholder="Selecciona o escribe el escenario..." />
+                          <datalist id="escenarios">
+                            <option value="DAR CONFORMIDAD REPOSICIONES" />
+                            <option value="EXPEDIENTES MANUALES NO FIGURAN EN SIGEX PARA SER LOTEADOS" />
+                            <option value="EXPEDIENTES NO FIGURAN EN CONSULTA DE EXPEDIENTES" />
+                            <option value="EXPEDIENTES DIGITALES NO FIGURAN EN LOTEO AUTOMATICO" />
+                          </datalist>
+                        </div>
+                        <div>
+                          <label className="block text-xs font-medium text-gray-700 mb-1">TECNOLOGIA (obligatorio)</label>
+                          <input type="text" list="tecnologias" name="tecnologia" value={fallaData.tecnologia} onChange={handleFallaChange} className="w-full p-2 border border-gray-300 rounded focus:ring-orange-500 focus:border-orange-500 bg-gray-50 text-sm" placeholder="Ej: APLICACION..." />
+                          <datalist id="tecnologias">
+                            <option value="APLICACION" />
+                          </datalist>
+                        </div>
+                      </div>
+                    </div>
+
+                    <div className="bg-white p-6 rounded-lg shadow-md border-t-4 border-green-500">
+                       <div className="flex justify-between items-center mb-2">
+                        <h2 className="text-sm font-semibold">Detalle de Falla Unificado</h2>
+                        <span className={`text-xs font-bold ${generateFallaText().length === 200 ? 'text-orange-500' : 'text-gray-500'}`}>
+                          {generateFallaText().length}/200
+                        </span>
+                       </div>
+                       
+                       <div className="bg-gray-100 p-3 rounded text-sm text-gray-800 min-h-[80px] break-words border border-gray-300 relative">
+                          {generateFallaText() || <span className="text-gray-400 italic">Agrega registros para generar el texto...</span>}
+                       </div>
+
+                       <button 
+                          onClick={copyFallaText}
+                          disabled={records.length === 0}
+                          className="w-full mt-3 flex items-center justify-center px-4 py-2 bg-green-600 hover:bg-green-700 disabled:bg-gray-400 text-white font-medium rounded shadow transition-colors text-sm"
+                        >
+                          <CopyIcon className="w-4 h-4 mr-2" />
+                          Copiar Texto de Falla
+                        </button>
+                    </div>
+                  </div>
+                </div>
+
+                {/* SECCIÓN INFERIOR: Tabla de Resultados */}
+                <div className="bg-white p-6 rounded-lg shadow-md mt-6">
+                  <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center mb-4 gap-4">
+                    <div>
+                      <h2 className="text-lg font-semibold">Registros Consolidados ({records.length})</h2>
+                      <p className="text-xs text-gray-500">Tabla lista para exportar a Excel.</p>
+                    </div>
+                    <div className="flex flex-wrap gap-2">
+                      <button 
+                        onClick={copyTableToExcel}
+                        disabled={records.length === 0}
+                        className="flex items-center px-4 py-2 border-2 border-green-600 text-green-700 hover:bg-green-50 disabled:border-gray-300 disabled:text-gray-400 disabled:hover:bg-transparent font-medium rounded transition-colors text-sm"
+                      >
+                        <CopyIcon className="w-4 h-4 mr-2" />
+                        Copiar Tabla
+                      </button>
+                      <button 
+                        onClick={exportToExcel}
+                        disabled={records.length === 0}
+                        className="flex items-center px-4 py-2 bg-green-600 text-white hover:bg-green-700 disabled:bg-gray-400 disabled:text-gray-200 font-medium rounded transition-colors text-sm shadow"
+                      >
+                        <DownloadIcon className="w-4 h-4 mr-2" />
+                        Descargar Excel
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="overflow-x-auto border border-gray-300 rounded">
+                    <table className="w-full text-sm text-left whitespace-nowrap" id="dataTable" ref={tableRef}>
+                      <thead className="text-xs text-black uppercase" style={{ backgroundColor: '#ffff00' }}>
+                        <tr>
+                          <th className="px-3 py-2 border border-gray-300">SEC</th>
+                          <th className="px-3 py-2 border border-gray-300">LÍNEA</th>
+                          <th className="px-3 py-2 border border-gray-300">PROYECTO</th>
+                          <th className="px-3 py-2 border border-gray-300">SOT</th>
+                          <th className="px-3 py-2 border border-gray-300">NRO_SOLICITUD</th>
+                          <th className="px-3 py-2 border border-gray-300">FECHA DE OPERACIÓN</th>
+                          <th className="px-3 py-2 border border-gray-300">TIPO DE OPERACIÓN</th>
+                          <th className="px-3 py-2 border border-gray-300">TIPO DE CLIENTE</th>
+                          <th className="px-3 py-2 border border-gray-300">PUNTO DE VENTA</th>
+                          <th className="px-3 py-2 border border-gray-300">NOMBRE</th>
+                          <th className="px-3 py-2 border border-gray-300">DNI</th>
+                          <th className="px-3 py-2 border border-gray-300">TIPO DE PRODUCTO</th>
+                          <th className="px-2 py-2 border border-gray-300 text-center w-10">Acción</th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {records.length === 0 ? (
+                          <tr>
+                            <td colSpan="13" className="px-6 py-8 text-center text-gray-500 italic bg-gray-50">
+                              No hay registros agregados. Utiliza el botón "+" para comenzar.
+                            </td>
+                          </tr>
+                        ) : (
+                          records.map((record, index) => (
+                            <tr key={index} className="bg-white hover:bg-gray-50">
+                              <td className="px-3 py-1.5 border border-gray-300">{record.sec}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.linea}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.proyecto}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.sot}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.nro_solicitud}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{formatDate(record.fecha_operacion)}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.tipo_operacion}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.tipo_cliente}</td>
+                              <td className="px-3 py-1.5 border border-gray-300 text-xs">{record.punto_venta}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.nombre}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.dni}</td>
+                              <td className="px-3 py-1.5 border border-gray-300">{record.tipo_producto}</td>
+                              <td className="px-2 py-1.5 border border-gray-300 text-center">
+                                <button 
+                                  onClick={() => handleDeleteRecord(index)}
+                                  className="text-red-500 hover:text-red-700 p-1"
+                                  title="Eliminar registro"
+                                >
+                                  <Trash2Icon className="w-4 h-4" />
+                                </button>
+                              </td>
+                            </tr>
+                          ))
+                        )}
+                      </tbody>
+                    </table>
+                  </div>
+                </div>
+
+              </div>
+            </div>
+          );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
